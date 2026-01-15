@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Baked Poker Prototype</title>
+    <style>
+        /* --- スタイル設定 --- */
+        :root {
+            --bg-color: #f0f0f0;
+            --card-red: #ffcccc;
+            --card-blue: #ccccff;
+            --card-yellow: #ffffcc;
+            --card-border: #333;
+            --primary-btn: #ff9800;
+            --accent-color: #ff5722;
+        }
+
+        body {
+            font-family: 'Helvetica', 'Arial', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 450px;
+            height: 100%;
+            background-color: white;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #ccc;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            position: relative; /* モーダル表示のため */
+        }
+
+        /* ヘッダーボタン類 */
+        #header-tools {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 10;
+        }
+        #help-btn {
+            background-color: #fff;
+            border: 2px solid #333;
+            border-radius: 20px;
+            padding: 5px 15px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 2px 2px 0 #333;
+        }
+        #help-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
+        }
+
+        /* 1. 敵エリア */
+        #enemy-area {
+            flex: 2;
+            background-color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-bottom: 2px solid #333;
+            padding: 10px;
+            padding-top: 40px; /* ボタンとかぶらないように */
+        }
+        #enemy-shape {
+            width: 100px;
+            height: 100px;
+            background-color: #555;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            margin-bottom: 10px;
+            position: relative;
+        }
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        #hp-bar-container {
+            width: 80%;
+            height: 20px;
+            background-color: #999;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        #hp-bar {
+            width: 100%;
+            height: 100%;
+            background-color: #ff3333;
+            transition: width 0.3s ease;
+        }
+        
+        #message-log {
+            height: 60px;
+            width: 90%;
+            font-size: 13px;
+            color: #333;
+            margin-top: 5px;
+            font-weight: bold;
+            text-align: center;
+            white-space: pre-wrap;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: rgba(255,255,255,0.5);
+            border-radius: 5px;
+        }
+
+        /* 2. フィールドエリア */
+        #field-area {
+            flex: 2;
+            background-color: #fff8e1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px dashed #999;
+            padding: 10px;
+        }
+        .slot {
+            width: 60px;
+            height: 80px;
+            border: 2px dashed #ccc;
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+            color: #ccc;
+        }
+
+        /* 3. 手札エリア */
+        #hand-area {
+            flex: 2;
+            background-color: #f9f9f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 5px;
+            padding: 10px;
+            overflow-y: auto;
+        }
+
+        .card {
+            width: 50px;
+            height: 70px;
+            border: 2px solid var(--card-border);
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+        .card:active { transform: scale(0.95); }
+        .card.red { background-color: var(--card-red); color: #900; }
+        .card.blue { background-color: var(--card-blue); color: #009; }
+        .card.yellow { background-color: var(--card-yellow); color: #990; }
+
+        /* 4. 操作エリア */
+        #controls {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #fff;
+            border-top: 1px solid #ccc;
+        }
+        #bake-btn {
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            color: white;
+            background-color: var(--primary-btn);
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #e65100;
+        }
+        #bake-btn:active {
+            box-shadow: 0 1px 0 #e65100;
+            transform: translateY(3px);
+        }
+        #reset-btn {
+            display: none;
+            padding: 10px 20px;
+            background-color: #333;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        /* --- レシピ帳（モーダル） --- */
+        #rule-modal {
+            display: none; /* 初期は非表示 */
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: white;
+            width: 80%;
+            max-height: 80%;
+            overflow-y: auto;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            border: 2px solid #333;
+        }
+        .modal-content h2 {
+            margin-top: 0;
+            color: var(--accent-color);
+        }
+        .rule-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        .rule-table th, .rule-table td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+        }
+        .rule-table th {
+            background-color: #eee;
+        }
+        .close-btn {
+            margin-top: 15px;
+            padding: 10px 30px;
+            background-color: #333;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="header-tools">
+        <button id="help-btn" onclick="view.toggleRules()">?? レシピ</button>
+    </div>
+
+    <div id="rule-modal">
+        <div class="modal-content">
+            <h2>?? ベイクド・レシピ帳</h2>
+            <p>役を揃えて攻撃しよう！</p>
+            
+            <table class="rule-table">
+                <thead>
+                    <tr>
+                        <th>役（レシピ）</th>
+                        <th>条件</th>
+                        <th>点数</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="color:#d32f2f; font-weight:bold;">★エビグラタン</td>
+                        <td>赤 x 3枚</td>
+                        <td>50</td>
+                    </tr>
+                    <tr>
+                        <td style="color:#1976d2; font-weight:bold;">★ドリア</td>
+                        <td>青 x 3枚</td>
+                        <td>30</td>
+                    </tr>
+                    <tr>
+                        <td>数字のペア</td>
+                        <td>同じ数字</td>
+                        <td>20?</td>
+                    </tr>
+                    <tr>
+                        <td>色のペア</td>
+                        <td>同じ色</td>
+                        <td>10?</td>
+                    </tr>
+                    <tr>
+                        <td>失敗</td>
+                        <td>役なし</td>
+                        <td>0</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p style="font-size:12px; color:#666;">※数字と色のペアは重複します<br>(例: 赤2 + 赤2 = 数字20 + 色10 = 30点)</p>
+            
+            <button class="close-btn" onclick="view.toggleRules()">閉じる</button>
+        </div>
+    </div>
+
+    <div id="enemy-area">
+        <div id="enemy-shape">カビパン</div>
+        <div id="hp-bar-container"><div id="hp-bar"></div></div>
+        <div style="margin-top:5px;">HP: <span id="hp-text">100</span></div>
+        <div id="message-log">バトル開始！<br>カードを選んでBAKEしよう</div>
+        <button id="reset-btn" onclick="game.init()">もう一度焼く</button>
+    </div>
+
+    <div id="field-area">
+        <div class="slot">Field</div>
+        <div class="slot">Field</div>
+        <div class="slot">Field</div>
+        <div class="slot">Field</div>
+    </div>
+
+    <div id="hand-area"></div>
+
+    <div id="controls">
+        <button id="bake-btn" onclick="game.bake()">BAKE (焼く！)</button>
+    </div>
+</div>
+
+<script>
+class GameLogic {
+    constructor() {
+        this.maxHp = 100;
+        this.currentHp = 100;
+        this.deck = [];
+        this.hand = [];
+        this.field = [];
+        this.colors = ['red', 'blue', 'yellow'];
+        this.numbers = [1, 2, 3];
+        this.colorNames = {'red': '赤', 'blue': '青', 'yellow': '黄'};
+    }
+
+    init() {
+        this.currentHp = this.maxHp;
+        this.hand = [];
+        this.field = [];
+        this.generateDeck();
+        this.fillHand();
+    }
+
+    generateDeck() {
+        this.deck = [];
+        for(let i=0; i<20; i++) {
+            this.deck.push(this.createRandomCard());
+        }
+    }
+
+    createRandomCard() {
+        const c = this.colors[Math.floor(Math.random() * this.colors.length)];
+        const n = this.numbers[Math.floor(Math.random() * this.numbers.length)];
+        return { id: Math.random().toString(36).substr(2, 9), color: c, number: n };
+    }
+
+    fillHand() {
+        while(this.hand.length < 7) {
+            this.hand.push(this.createRandomCard());
+        }
+    }
+
+    moveToField(cardId) {
+        if (this.field.length >= 4) return; 
+        const index = this.hand.findIndex(c => c.id === cardId);
+        if (index !== -1) {
+            const card = this.hand.splice(index, 1)[0];
+            this.field.push(card);
+        }
+    }
+
+    returnToHand(cardId) {
+        const index = this.field.findIndex(c => c.id === cardId);
+        if (index !== -1) {
+            const card = this.field.splice(index, 1)[0];
+            this.hand.push(card);
+        }
+    }
+
+    calculateDamage() {
+        if (this.field.length === 0) return { damage: 0, msg: "具材がない…？" };
+
+        let damage = 0;
+        let breakdown = [];
+        const counts = { red:0, blue:0, yellow:0 };
+        const nums = { 1:0, 2:0, 3:0 };
+        
+        this.field.forEach(c => {
+            counts[c.color]++;
+            nums[c.number]++;
+        });
+
+        if (counts.red >= 3) {
+            return { damage: 50, msg: "【エビグラタン召喚！】\nボーナス (+50)" };
+        }
+        if (counts.blue >= 3) {
+            return { damage: 30, msg: "【冷静なドリア！】\nボーナス (+30)" };
+        }
+
+        for (let n in nums) {
+            if (nums[n] >= 2) {
+                let addDmg = 10 * nums[n];
+                damage += addDmg;
+                breakdown.push(`数字${n}ペア (+${addDmg})`);
+            }
+        }
+        
+        for (let c in counts) {
+            if (counts[c] >= 2) {
+                let addDmg = 5 * counts[c];
+                damage += addDmg;
+                breakdown.push(`色ペア[${this.colorNames[c]}] (+${addDmg})`);
+            }
+        }
+
+        let msg = "";
+        if (damage > 0) {
+            msg = breakdown.join("\n");
+        } else {
+            msg = "失敗…(無言の真顔)";
+            damage = 0;
+        }
+        return { damage, msg };
+    }
+
+    executeTurn() {
+        const result = this.calculateDamage();
+        this.currentHp -= result.damage;
+        if (this.currentHp < 0) this.currentHp = 0;
+        this.field = [];
+        this.fillHand();
+        return result;
+    }
+}
+
+class GameView {
+    constructor(logic) {
+        this.logic = logic;
+        this.ui = {
+            hpBar: document.getElementById('hp-bar'),
+            hpText: document.getElementById('hp-text'),
+            enemy: document.getElementById('enemy-shape'),
+            msg: document.getElementById('message-log'),
+            field: document.getElementById('field-area'),
+            hand: document.getElementById('hand-area'),
+            bakeBtn: document.getElementById('bake-btn'),
+            resetBtn: document.getElementById('reset-btn'),
+            modal: document.getElementById('rule-modal') // モーダル追加
+        };
+        this.render();
+    }
+
+    // ★ルール画面の表示切り替え
+    toggleRules() {
+        const current = this.ui.modal.style.display;
+        this.ui.modal.style.display = (current === 'flex') ? 'none' : 'flex';
+    }
+
+    render() {
+        const hpPercent = (this.logic.currentHp / this.logic.maxHp) * 100;
+        this.ui.hpBar.style.width = hpPercent + '%';
+        this.ui.hpText.textContent = this.logic.currentHp;
+
+        if (this.logic.currentHp <= 0) {
+            this.ui.enemy.textContent = "撃破!";
+            this.ui.enemy.style.backgroundColor = "#333";
+            this.ui.msg.textContent = "YOU WIN!!";
+            this.ui.bakeBtn.style.display = "none";
+            this.ui.resetBtn.style.display = "block";
+        } else {
+            this.ui.enemy.textContent = "カビパン";
+            this.ui.enemy.style.backgroundColor = "#555";
+            this.ui.bakeBtn.style.display = "block";
+            this.ui.resetBtn.style.display = "none";
+        }
+
+        this.ui.field.innerHTML = '';
+        if (this.logic.field.length === 0) {
+             for(let i=0; i<4; i++) this.ui.field.innerHTML += '<div class="slot">Slot</div>';
+        } else {
+            this.logic.field.forEach(card => {
+                const el = this.createCardElement(card, 'field');
+                this.ui.field.appendChild(el);
+            });
+        }
+
+        this.ui.hand.innerHTML = '';
+        this.logic.hand.forEach(card => {
+            const el = this.createCardElement(card, 'hand');
+            this.ui.hand.appendChild(el);
+        });
+    }
+
+    createCardElement(card, location) {
+        const el = document.createElement('div');
+        el.className = `card ${card.color}`;
+        el.textContent = card.number;
+        el.onclick = () => {
+            if (this.logic.currentHp <= 0) return;
+            if (location === 'hand') {
+                this.logic.moveToField(card.id);
+            } else {
+                this.logic.returnToHand(card.id);
+            }
+            this.render();
+        };
+        return el;
+    }
+
+    animateDamage(damage, msg) {
+        if (damage > 0) {
+             this.ui.msg.textContent = `${msg}\nTOTAL: ${damage} dmg`;
+        } else {
+             this.ui.msg.textContent = msg;
+        }
+        if (damage > 0) {
+            this.ui.enemy.classList.remove('shake');
+            void this.ui.enemy.offsetWidth;
+            this.ui.enemy.classList.add('shake');
+        }
+        this.render();
+    }
+}
+
+const logic = new GameLogic();
+const view = new GameView(logic);
+
+const game = {
+    init: () => {
+        logic.init();
+        view.ui.msg.textContent = "バトル開始！";
+        view.render();
+    },
+    bake: () => {
+        if (logic.currentHp <= 0) return;
+        const result = logic.executeTurn();
+        view.animateDamage(result.damage, result.msg);
+    }
+};
+
+game.init();
+
+</script>
+</body>
+</html>
